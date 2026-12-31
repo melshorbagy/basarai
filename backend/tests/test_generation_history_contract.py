@@ -160,6 +160,13 @@ def test_build_detail_response_failed_has_no_download():
     assert detail.error_code == "INTERNAL_ERROR"
 
 
+def test_build_detail_response_keeps_arabic_brand_name_in_filename():
+    filename = _build_detail_response(_sample_row(), "قهوة الصباح").download_filename
+    assert filename is not None
+    assert filename.startswith("قهوة-الصباح-")
+    assert filename.endswith(".png")
+
+
 def test_build_detail_response_without_completed_at_omits_filename():
     assert _build_detail_response(_sample_row(completed_at=None), "Test Brand").download_filename is None
 
