@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 
+import pytest
+
 from app.services.presets import (
     MODEL_FOR_PROVIDER,
     PLATFORM_PRESETS,
@@ -57,6 +59,45 @@ def test_sanitize_brand_name_truncation_at_40():
 
 def test_sanitize_brand_name_collapses_hyphens():
     assert sanitize_brand_name("foo  !! bar") == "foo-bar"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        pytest.param("بصر", "بصر", id="single-word"),
+        pytest.param("قهوة الصباح", "قهوة-الصباح", id="spaces-become-hyphens"),
+        pytest.param("أزياء، شتاء؟!", "أزياء-شتاء", id="arabic-punctuation"),
+        pytest.param("Basar بصر", "basar-بصر", id="mixed-with-latin"),
+        pytest.param("متجر ٢٠٢٦", "متجر-٢٠٢٦", id="arabic-digits"),
+        pytest.param("بَصَرٌ", "بصر", id="diacritics-do-not-split-words"),
+        pytest.param("بصـــر", "بصر", id="tatweel-removed"),
+        pytest.param("ا\u0654زياء", "أزياء", id="decomposed-hamza"),
+        pytest.param("پژواک گل", "پژواک-گل", id="extended-arabic-letters"),
+        pytest.param("؟،؛", "brand", id="only-arabic-punctuation"),
+    ],
+)
+def test_sanitize_brand_name_arabic(raw, expected):
+    assert sanitize_brand_name(raw) == expected
+
+
+def test_sanitize_brand_name_arabic_truncation_at_40():
+    result = sanitize_brand_name("شركة التصميم " * 10)
+    assert result.startswith("شركة-التصميم")
+    assert len(result) <= 40
+    assert not result.endswith("-")
+
+
+@pytest.mark.parametrize("raw", ["../../بصر", "بصر/شعار", 'بصر\\:*?"<>|', "\u202eبصر\u200f"])
+def test_sanitize_brand_name_arabic_stays_filename_safe(raw):
+    result = sanitize_brand_name(raw)
+    assert "بصر" in result
+    assert not set(result) & set('/\\:*?"<>|.\u202e\u200f')
+
+
+def test_build_download_filename_arabic_brand():
+    dt = datetime(2026, 4, 11, 14, 30, 52, tzinfo=timezone.utc)
+    result = build_download_filename("قهوة الصباح", "instagram_post", dt)
+    assert result == "قهوة-الصباح-instagram_post-20260411-143052.png"
 
 
 def test_build_download_filename_example_from_spec():

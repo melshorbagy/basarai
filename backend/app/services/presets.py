@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from datetime import datetime, timezone
 
 PLATFORM_PRESETS: dict[str, tuple[int, int, str]] = {
@@ -38,11 +39,23 @@ MODEL_FOR_PROVIDER: dict[str, str] = {
     "gemini": "gemini-3-pro-image-preview",
 }
 
-_BRAND_NAME_NON_ALNUM = re.compile(r"[^a-z0-9]+")
+# Arabic letters (including Persian/Urdu ones) and digits kept in filenames.
+# Listed as ranges because the Arabic blocks also hold punctuation and marks.
+_ARABIC_ALNUM = (
+    r"\u0620-\u063f\u0641-\u064a\u0660-\u0669\u066e\u066f\u0671-\u06d3\u06d5"
+    r"\u06ee-\u06fc\u06ff\u0750-\u077f\u08a0-\u08c7"
+)
+# Diacritics and tatweel: dropped, so "بَصَر" becomes "بصر" and not "ب-ص-ر".
+_ARABIC_MARKS = re.compile(
+    r"[\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e8\u06ea-\u06ed]"
+)
+_BRAND_NAME_DISALLOWED = re.compile(rf"[^a-z0-9{_ARABIC_ALNUM}]+")
 
 
 def sanitize_brand_name(raw: str) -> str:
-    cleaned = _BRAND_NAME_NON_ALNUM.sub("-", raw.lower()).strip("-")
+    # NFC first, so a letter typed as base + combining hamza/madda stays whole.
+    name = _ARABIC_MARKS.sub("", unicodedata.normalize("NFC", raw.lower()))
+    cleaned = _BRAND_NAME_DISALLOWED.sub("-", name).strip("-")
     if not cleaned:
         return "brand"
     truncated = cleaned[:40].rstrip("-")
